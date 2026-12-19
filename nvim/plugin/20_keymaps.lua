@@ -137,26 +137,30 @@ map("n", "<leader>sR", "<Cmd>Pick resume<CR>",                            "Resum
 map("n", "<leader>sq", toggle_quickfix,                                   "Quickfix List")
 
 -- ----------------------------------------------------------------------------
--- [G]it / 1-Tab Inline Review (`mini.diff` + `MiniPick` + LazyGit)
+-- [G]it / Neogit (operations) + Diffview (review)
 -- ----------------------------------------------------------------------------
-map("n", "<leader>gg", function() require("utils.terminal").toggle_lazygit() end,         "LazyGit (Float)")
-map("n", "<leader>gd", function() require("utils.git_review").toggle_working_diff() end,  "Toggle 1-Tab Inline Diff")
-map("n", "<leader>gD", function() require("utils.git_review").review_against_base() end,  "1-Tab Review vs Remote Base")
-map("n", "<leader>gc", function() require("utils.git_review").stride_open() end,          "1-Tab Commit Stride (Walk Stack)")
-map("n", "<leader>gC", function() require("utils.git_review").save_checkpoint() end,      "Save Invisible AI Checkpoint")
-map("n", "<leader>gA", function() require("utils.git_review").diff_since_checkpoint() end, "Diff Only Since Last AI Checkpoint")
-map("n", "<leader>gl", function() require("utils.git_review").pick_commits() end,         "Git Commits (Stride / Range)")
-map("n", "<leader>gf", function() require("utils.git_review").file_history(false) end,    "Current File History")
-map("x", "<leader>gf", function() require("utils.git_review").file_history(true) end,     "Selected Line-Range History (-L)")
-map("n", "<leader>gr", function() require("utils.git_review").pick_branch_review() end,   "Review vs Picked Branch/Ref")
-map("n", "<leader>gq", function() require("utils.git_review").pick_files() end,           "Pick Changed File (Review)")
-map("n", "<leader>gv", function() require("utils.git_review").open_fullscreen_diff() end, "Fullscreen Split Diff (Native Tab)")
-map("n", "<leader>gx", function() require("utils.git_review").close() end,                "Exit Inline Review Mode")
+local neogit_popup = function(popup)
+  return function()
+    require("neogit").open({ popup })
+  end
+end
+
+map("n", "<leader>gg", function() require("neogit").open() end,          "Neogit Status")
+map("n", "<leader>gd", "<Cmd>DiffviewOpen<CR>",                          "Diffview: Working Changes")
+map("n", "<leader>gD", function() require("utils.git").diff_against_base() end, "Diffview: Review vs Base")
+map("n", "<leader>gc", neogit_popup("commit"),                           "Neogit Commit Popup")
+map("n", "<leader>gl", neogit_popup("log"),                              "Neogit Log Popup")
+map("n", "<leader>gf", "<Cmd>DiffviewFileHistory %<CR>",                 "Diffview: Current File History")
+map("x", "<leader>gf", "<Cmd>'<,'>DiffviewFileHistory<CR>",              "Diffview: Selected Line History")
+map("n", "<leader>gr", neogit_popup("branch"),                           "Neogit Branch / Review Popup")
+map("n", "<leader>gq", "<Cmd>DiffviewToggleFiles<CR>",                   "Toggle Diffview File Panel")
+map("n", "<leader>gv", "<Cmd>DiffviewOpen HEAD~1 --imply-local<CR>",     "Diffview: Last Commit")
+map("n", "<leader>gx", "<Cmd>DiffviewClose<CR>",                         "Close Diffview")
 
 -- ----------------------------------------------------------------------------
 -- [C]ode / LSP / Diagnostics
 -- ----------------------------------------------------------------------------
--- Free Neovim 0.11/0.12 default `gr*` mappings so `gr` is instant Goto References
+-- Free Neovim 0.11+ default `gr*` mappings so `gr` is instant Goto References
 for _, key in ipairs({ "gra", "grn", "grr", "gri", "grt", "grx" }) do
   pcall(vim.keymap.del, "n", key)
   pcall(vim.keymap.del, "x", key)

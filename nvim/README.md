@@ -1,23 +1,24 @@
-# Minimal Neovim 0.12 Config (`mini.nvim` + Native LSP/Completion + OpenCode)
+# Minimal Neovim 0.13 Config (`mini.nvim` + Native LSP/Completion + OpenCode)
 
-A lean, modular Neovim **0.12+** configuration using native `vim.pack`, native `vim.lsp.config` / `vim.lsp.completion`, `mini.nvim`, pure `mini.diff` 1-tab Git review, and `sidekick.nvim` tailored for **OpenCode**.
+A lean, modular Neovim **0.13+** configuration using native `vim.pack`, native `vim.lsp.config` / `vim.lsp.completion`, `mini.nvim`, `neogit` + `diffview.nvim` for Git work, and `sidekick.nvim` tailored for **OpenCode**.
 
-## Plugins (8 total)
+## Plugins (9 total)
 
 1. `nvim-mini/mini.nvim` (UI, `MiniPick`, `MiniFiles`, `MiniDiff`, `MiniGit`, `MiniClue`, `MiniIcons`, `MiniStatusline`, `MiniTabline`, `MiniKeymap`, `MiniAi`, `MiniSurround`, `MiniPairs`)
-2. `nvim-treesitter/nvim-treesitter`
-3. `neovim/nvim-lspconfig`
-4. `mason-org/mason.nvim`
-5. `stevearc/conform.nvim`
-6. `folke/sidekick.nvim` (configured for `opencode`)
-7. `scottmckendry/cyberdream.nvim` (`muted` variant, default)
-8. `rebelot/kanagawa.nvim` (backup colorscheme)
+2. `nvim-treesitter/nvim-treesitter` (parser install/management; runtime highlighting via native `vim.treesitter.start`)
+3. `mason-org/mason.nvim`
+4. `stevearc/conform.nvim`
+5. `sindrets/diffview.nvim` (Git diff review and file history)
+6. `NeogitOrg/neogit` (Magit-style Git operations; uses MiniPick + Diffview)
+7. `folke/sidekick.nvim` (configured for `opencode`)
+8. `scottmckendry/cyberdream.nvim` (`muted` variant, default)
+9. `rebelot/kanagawa.nvim` (backup colorscheme)
 
 ## Requirements
 
-- **Neovim >= 0.12**
+- **Neovim >= 0.13**
 - `git`, `ripgrep`, a Nerd Font
-- Optional CLI tools: [`opencode`](https://opencode.ai), `lazygit`, `lsof` (lets Sidekick attach to external `opencode` sessions too)
+- Optional CLI tools: [`opencode`](https://opencode.ai), `lsof` (lets Sidekick attach to external `opencode` sessions too)
 
 ## Setup on Your Personal PC
 
@@ -25,7 +26,7 @@ A lean, modular Neovim **0.12+** configuration using native `vim.pack`, native `
 # 1. Copy this folder to ~/.config/nvim (or test side-by-side via NVIM_APPNAME=nvim-home)
 cp -r nvim-home ~/.config/nvim
 
-# 2. Launch Neovim — vim.pack automatically installs all 8 plugins on first start
+# 2. Launch Neovim — vim.pack automatically installs all 9 plugins on first start
 nvim
 
 # 3. Install whichever LSPs / formatters you use via :Mason
@@ -45,21 +46,26 @@ Update plugins anytime with `:lua vim.pack.update()`.
 | `<A-f>` / `<A-b>` | `n`/`t` (in OpenCode) | Attach file(s) / buffer(s) via `MiniPick` (`<C-x>` + `<M-CR>` multi-attach) |
 | `<A-p>` | `t` (in OpenCode) | Insert Sidekick prompt (`<C-p>` stays free for OpenCode's command palette) |
 | `<A-w>` / `<A-z>` | `n`/`t` (in OpenCode) | Cycle split width (`35%` / `45%` / `62%`) / toggle floating window |
-| `<leader>ap` / `<leader>af` / `<leader>at` | `n`/`x` | Prompt picker (with `{hunk}` + `gitreview://` support) / send file / send `@file :L..` |
-| `<leader>aq` / `<leader>aQ` | `n` | Send current / all Quickfix items to OpenCode (+ auto Git checkpoint) |
+| `<leader>ap` / `<leader>af` / `<leader>at` | `n`/`x` | Prompt picker / send file / send `@file :L..` to OpenCode |
+| `<leader>aq` / `<leader>aQ` | `n` | Send current / all Quickfix items to OpenCode |
 | `gf` | `n` (in OpenCode) | Jump to `@file:line` under cursor in the main editor window |
 
-### 1-Tab Pure `mini.diff` Git Review & Draft Notes
+In Diffview, make a visual selection and use `<leader>ap` → `review_hunk` / `fix_hunk`; those prompts expand Sidekick's built-in `{selection}`.
+
+### Git (`neogit` + `diffview.nvim`)
 | Key | Action |
 |---|---|
-| `<leader>gd` / `<leader>gD` | 1-tab live inline word-diff (working tree vs `HEAD` / branch vs remote base) |
-| `<leader>gc` | 1-tab Commit Stride (`[C`/`]C` commits, `[f`/`]f` files, `[h`/`]h` hunks, `gL` commit msg, `gf` edit file at line) |
-| `<leader>ac` / `<leader>aN` / `<leader>aS` | Drop inline PR-style draft note / manage notes (`MiniPick`) / flush grouped batch to OpenCode (+ auto checkpoint) |
-| `<leader>gC` / `<leader>gA` | Save invisible `git stash create` checkpoint / diff **only** changes since last AI checkpoint |
-| `<leader>gl` / `<leader>gf` / `<leader>gr` | Commit log (`<C-x>` 2 commits + `<M-CR>` range) / file or `-L` line history / branch review |
-| `<leader>gq` / `<leader>gv` / `<leader>gx` | Pick changed file / native `:vert diffsplit` tab / exit review mode |
-| `<leader>gg` / `<C-/>` | Floating LazyGit / floating shell terminal |
+| `<leader>gg` | Neogit status (stage, commit, branch, stash, log, remotes) |
+| `<leader>gd` / `<leader>gD` | Diffview working changes / current branch vs upstream or remote base |
+| `<leader>gc` / `<leader>gl` / `<leader>gr` | Neogit commit / log / branch popups |
+| `<leader>gf` | Diffview current-file history (visual selection traces selected lines) |
+| `<leader>gq` / `<leader>gv` / `<leader>gx` | Toggle Diffview file panel / view last commit / close Diffview |
+| `<C-/>` | Floating shell terminal |
 
-### Native 0.12 Completion & Toggles
-- LSP completion auto-triggers on `.`/`->`/`::` and debounced typing (`<C-Space>` manual trigger, `<C-s>` Insert signature help, `<Tab>`/`<S-Tab>`/`<CR>` menu nav).
+Inside Diffview: `<Tab>` / `<S-Tab>` cycle files, `[c` / `]c` jump hunks, `<leader>b` / `<leader>e` toggle/focus the file panel, `g<C-x>` cycles layouts.
+
+`mini.diff` still provides lightweight inline hunk signs in ordinary buffers, and `mini.git` keeps `:Git` / show-at-cursor available.
+
+### Native Completion & Toggles
+- LSP completion auto-triggers on server trigger characters and debounced keyword typing (`<C-Space>` manual trigger, `<C-s>` Insert signature help, `<Tab>`/`<S-Tab>`/`<CR>` menu nav).
 - Option toggles: `\I` inlay hints, `\g` diff overlay, `\z` zoom window, `\k` colorcolumn, `\D` diagnostic virtual lines, `\f` autoformat on save.

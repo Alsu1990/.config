@@ -43,5 +43,4 @@ end
 -- Custom workflow modules (deferred until after plugin/*.lua load)
 Config.later(function()
   require("utils.ai").setup()
-  require("utils.git_review").setup()
 end)

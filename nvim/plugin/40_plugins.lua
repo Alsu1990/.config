@@ -126,6 +126,32 @@ later(function()
   })
 end)
 
+-- Git (Neogit for operations, Diffview for review) ===========================
+later(function()
+  add({
+    "https://github.com/sindrets/diffview.nvim",
+    "https://github.com/NeogitOrg/neogit",
+  })
+
+  require("diffview").setup({
+    use_icons = false, -- MiniIcons mocks nvim-web-devicons; stay dependency-free
+    enhanced_diff_hl = true,
+    view = {
+      default = { layout = "diff2_horizontal", disable_diagnostics = false },
+      file_history = { layout = "diff2_horizontal", disable_diagnostics = false },
+    },
+  })
+
+  require("neogit").setup({
+    kind = "tab",
+    integrations = {
+      diffview = true,
+      mini_pick = true,
+    },
+    diff_viewer = "diffview",
+  })
+end)
+
 -- AI / OpenCode CLI (sidekick.nvim) ==========================================
 later(function()
   add({ "https://github.com/folke/sidekick.nvim" })
