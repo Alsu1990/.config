@@ -1,6 +1,4 @@
--- Ruff Python Linter & Formatter LSP Configuration for Neovim 0.12+ (vim.lsp.config)
-local config_path = vim.fn.expand("~/.config/ruff/ruff.toml")
-
+-- Ruff Python linter LSP configuration (Neovim 0.12 vim.lsp.config)
 return {
   cmd = { "ruff", "server" },
   filetypes = { "python" },
@@ -8,13 +6,9 @@ return {
     "pyproject.toml",
     "ruff.toml",
     ".ruff.toml",
-    "WORKSPACE",
+    "setup.py",
+    "setup.cfg",
+    "requirements.txt",
     ".git",
-  },
-  init_options = {
-    settings = {
-      args = vim.fn.filereadable(config_path) == 1 and { "--config", config_path } or {},
-      configuration = vim.fn.filereadable(config_path) == 1 and config_path or nil,
-    },
   },
 }

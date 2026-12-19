@@ -1,15 +1,12 @@
--- Lua Language Server LSP Configuration for Neovim 0.12+ (vim.lsp.config)
+-- Lua Language Server configuration (Neovim 0.12 vim.lsp.config)
 return {
   cmd = { "lua-language-server" },
   filetypes = { "lua" },
   root_markers = {
     ".luarc.json",
     ".luarc.jsonc",
-    ".luacheckrc",
     ".stylua.toml",
     "stylua.toml",
-    "selene.toml",
-    "selene.yml",
     ".git",
   },
   settings = {
@@ -35,7 +32,7 @@ return {
         globals = { "vim" },
       },
       format = {
-        enable = false, -- Deferred exclusively to stylua via conform.nvim
+        enable = false, -- Handled by stylua via conform.nvim
       },
       hint = {
         enable = true,
