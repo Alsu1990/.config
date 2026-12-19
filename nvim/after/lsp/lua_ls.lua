@@ -1,4 +1,4 @@
--- Lua Language Server configuration (Neovim 0.12 vim.lsp.config)
+-- Lua Language Server configuration (native vim.lsp.config)
 return {
   cmd = { "lua-language-server" },
   filetypes = { "lua" },

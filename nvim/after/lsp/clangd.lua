@@ -1,4 +1,4 @@
--- Clangd C/C++ LSP configuration (Neovim 0.12 vim.lsp.config)
+-- Clangd C/C++ LSP configuration (native vim.lsp.config)
 local function switch_source_header(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
   local params = { uri = vim.uri_from_bufnr(bufnr) }

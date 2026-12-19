@@ -13,7 +13,7 @@ map("x", "<",     "<gv",                        "Indent left and keep visual sel
 map("x", ">",     ">gv",                        "Indent right and keep visual selection")
 map("n", "z=",    "<cmd>Pick spellsuggest<cr>", "Pick spelling suggestions")
 
--- Native 0.12 Completion & Cmdline Ergonomics ================================
+-- Native Completion & Cmdline Ergonomics ====================================
 map("i", "<C-Space>", function()
   if #vim.lsp.get_clients({ bufnr = 0, method = "textDocument/completion" }) > 0 then
     vim.lsp.completion.get()

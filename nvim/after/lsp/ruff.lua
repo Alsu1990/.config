@@ -1,4 +1,4 @@
--- Ruff Python linter LSP configuration (Neovim 0.12 vim.lsp.config)
+-- Ruff Python linter LSP configuration (native vim.lsp.config)
 return {
   cmd = { "ruff", "server" },
   filetypes = { "python" },

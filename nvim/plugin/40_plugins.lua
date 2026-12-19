@@ -41,7 +41,7 @@ later(function()
   })
 end)
 
--- Tree-sitter (parsers + native 0.12 vim.treesitter.start) ===================
+-- Tree-sitter (parsers + native vim.treesitter.start) ===================
 now_if_args(function()
   Config.on_packchanged("nvim-treesitter", { "update" }, function()
     vim.cmd("TSUpdate")
@@ -81,12 +81,9 @@ now_if_args(function()
   end, "Start tree-sitter")
 end)
 
--- Language Servers (native Neovim 0.12 vim.lsp.config / vim.lsp.enable) ======
+-- Language Servers (native vim.lsp.config / vim.lsp.enable) ======
 now_if_args(function()
-  add({
-    "https://github.com/neovim/nvim-lspconfig",
-    "https://github.com/mason-org/mason.nvim",
-  })
+  add({ "https://github.com/mason-org/mason.nvim" })
 
   require("mason").setup()
 

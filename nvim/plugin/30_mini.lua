@@ -13,7 +13,7 @@ now(function()
   })
 end)
 
--- Icons (also powers native 0.12 vim.lsp.completion kind icons via tweak_lsp_kind)
+-- Icons (also powers native vim.lsp.completion kind icons via tweak_lsp_kind)
 now(function()
   local ext3_blocklist = { scm = true, txt = true, yml = true }
   local ext4_blocklist = { json = true, yaml = true }
@@ -27,7 +27,7 @@ now(function()
   later(MiniIcons.tweak_lsp_kind)
 end)
 
--- Notifications & Neovim 0.12 ui2 message routing
+-- Notifications & native ui2 message routing
 now(function()
   require("mini.notify").setup()
   vim.notify = MiniNotify.make_notify()
@@ -312,7 +312,7 @@ later(function()
   require("mini.pairs").setup({ modes = { command = true } })
 end)
 
--- Multi-step Insert/Select ergonomics for native 0.12 completion + vim.snippet + mini.pairs
+-- Multi-step Insert/Select ergonomics for native completion + vim.snippet + mini.pairs
 later(function()
   local map_multistep = require("mini.keymap").map_multistep
   map_multistep({ "i", "s" }, "<Tab>", { "vimsnippet_next", "pmenu_next" })

@@ -1,4 +1,4 @@
--- Astral's ty Python type checker & language server (Neovim 0.12 vim.lsp.config)
+-- Astral's ty Python type checker & language server (native vim.lsp.config)
 return {
   cmd = { "ty", "server" },
   filetypes = { "python" },

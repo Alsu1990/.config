@@ -34,7 +34,7 @@ vim.o.cursorlineopt  = "screenline,number"
 vim.o.linebreak      = true       -- Wrap lines cleanly at word boundaries
 vim.o.list           = true       -- Subtle whitespace indicators
 vim.o.number         = true       -- Show line numbers
-vim.o.pumborder      = "rounded"  -- Rounded popup menu border (Neovim 0.12)
+vim.o.pumborder      = "rounded"  -- Rounded popup menu border
 vim.o.pumheight      = 12         -- Compact completion popup height
 vim.o.pummaxwidth    = 100        -- Cap popup menu width
 vim.o.ruler          = false      -- Statusline shows location
@@ -44,7 +44,7 @@ vim.o.signcolumn     = "yes"      -- Always show signcolumn (prevents layout shi
 vim.o.splitbelow     = true       -- Horizontal splits open below
 vim.o.splitkeep      = "screen"   -- Reduce scroll jump on split
 vim.o.splitright     = true       -- Vertical splits open right
-vim.o.winborder      = "rounded"  -- Rounded border on all floating windows (Neovim 0.12)
+vim.o.winborder      = "rounded"  -- Rounded border on all floating windows
 vim.o.wrap           = false      -- No soft wrap by default (toggle with \w)
 
 vim.o.fillchars = "eob: ,fold:╌"
@@ -75,9 +75,9 @@ vim.o.virtualedit   = "block"
 vim.o.iskeyword     = "@,48-57,_,192-255,-"
 vim.o.formatlistpat = [[^\s*[0-9\-\+\*]\+[\.\)]*\s\+]]
 
--- Native Neovim 0.12 Completion & Cmdline Autocompletion =====================
+-- Native Completion & Cmdline Autocompletion =================================
 -- Buffer/window autocomplete runs on non-LSP buffers; LSP buffers disable word
--- `autocomplete` on LspAttach and auto-trigger via `vim.lsp.completion`.
+-- `autocomplete` on LspAttach and use native `vim.lsp.completion` instead.
 vim.o.autocomplete      = true
 vim.o.autocompletedelay = 80
 vim.o.complete          = ".,w^5,b^5"

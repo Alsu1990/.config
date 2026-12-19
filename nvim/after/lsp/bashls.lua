@@ -1,4 +1,4 @@
--- Bash Language Server configuration (Neovim 0.12 vim.lsp.config)
+-- Bash Language Server configuration (native vim.lsp.config)
 return {
   cmd = { "bash-language-server", "start" },
   filetypes = { "sh", "bash", "zsh" },
