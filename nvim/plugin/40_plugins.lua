@@ -3,22 +3,6 @@ local now, now_if_args, later = Config.now, Config.now_if_args, Config.later
 
 -- Colorschemes (Cyberdream muted default; Kanagawa configured as lazy backup) =
 now(function()
-  add({ "https://github.com/scottmckendry/cyberdream.nvim" })
-  require("cyberdream").setup({
-    variant = "muted",
-    cache = false,
-    transparent = false,
-    saturation = 1,
-    italic_comments = true,
-    borderless_pickers = false,
-    extensions = {
-      default = true,
-    },
-  })
-  vim.cmd.colorscheme("cyberdream")
-end)
-
-later(function()
   add({ "https://github.com/rebelot/kanagawa.nvim" })
   require("kanagawa").setup({
     compile = true,
@@ -41,7 +25,23 @@ later(function()
   })
 end)
 
--- Tree-sitter (parsers + native vim.treesitter.start) ===================
+later(function()
+  add({ "https://github.com/scottmckendry/cyberdream.nvim" })
+  require("cyberdream").setup({
+    variant = "muted",
+    cache = false,
+    transparent = false,
+    saturation = 1,
+    italic_comments = true,
+    borderless_pickers = false,
+    extensions = {
+      default = true,
+    },
+  })
+  vim.cmd.colorscheme("cyberdream")
+end)
+
+-- Tree-sitter (parsers + native vim.treesitter.start; `diff` bundled in 0.13) =
 now_if_args(function()
   Config.on_packchanged("nvim-treesitter", { "update" }, function()
     vim.cmd("TSUpdate")
@@ -62,7 +62,6 @@ now_if_args(function()
     "json",
     "yaml",
     "toml",
-    "diff",
     "gitcommit",
   }
 
@@ -81,9 +80,12 @@ now_if_args(function()
   end, "Start tree-sitter")
 end)
 
--- Language Servers (native vim.lsp.config / vim.lsp.enable) ======
+-- Language Servers (native Neovim 0.13 vim.lsp.config / vim.lsp.enable) ======
 now_if_args(function()
-  add({ "https://github.com/mason-org/mason.nvim" })
+  add({
+    "https://github.com/neovim/nvim-lspconfig",
+    "https://github.com/mason-org/mason.nvim",
+  })
 
   require("mason").setup()
 
@@ -95,6 +97,7 @@ now_if_args(function()
     "ty",
     "bashls",
   })
+  vim.lsp.inlay_hint.enable(true)
   vim.lsp.log.set_level("error")
 end)
 
@@ -126,36 +129,144 @@ later(function()
   })
 end)
 
--- Git (Neogit for operations, Diffview for review) ===========================
+-- Markdown Rendering (render-markdown.nvim — native mini.icons + cyberdream) =
 later(function()
-  add({
-    "https://github.com/sindrets/diffview.nvim",
-    "https://github.com/NeogitOrg/neogit",
+  add({ "https://github.com/MeanderingProgrammer/render-markdown.nvim" })
+  require("render-markdown").setup({
+    completions = { lsp = { enabled = true } },
+    latex = { enabled = false },
+    heading = { sign = false },
+    code = {
+      sign = false,
+      width = "block",
+      right_pad = 2,
+    },
+    pipe_table = { preset = "round" },
   })
+end)
 
+-- Git Diff & History (diffview.nvim — bottom list file panel, 2-pane diff) ===
+later(function()
+  add({ "https://github.com/sindrets/diffview.nvim" })
   require("diffview").setup({
-    use_icons = false, -- MiniIcons mocks nvim-web-devicons; stay dependency-free
     enhanced_diff_hl = true,
-    view = {
-      default = { layout = "diff2_horizontal", disable_diagnostics = false },
-      file_history = { layout = "diff2_horizontal", disable_diagnostics = false },
+    use_icons = true,
+    file_panel = {
+      listing_style = "list",
+      win_config = {
+        position = "bottom",
+        height = 10,
+      },
+    },
+    file_history_panel = {
+      win_config = {
+        position = "bottom",
+        height = 12,
+      },
+    },
+    keymaps = {
+      file_panel = {
+        { "n", "q", "<cmd>DiffviewClose<cr>", { desc = "Close Diffview" } },
+      },
+      file_history_panel = {
+        { "n", "q", "<cmd>DiffviewClose<cr>", { desc = "Close Diffview" } },
+      },
+    },
+  })
+end)
+
+-- Fuzzy Picker (fzf-lua — always-on live preview + native Sidekick bridge) ===
+later(function()
+  add({ "https://github.com/ibhagwan/fzf-lua" })
+  local fzf = require("fzf-lua")
+
+  fzf.setup({
+    "default-title",
+    defaults = {
+      file_icons = "mini",
+    },
+    winopts = {
+      height = 0.85,
+      width = 0.88,
+      row = 0.40,
+      col = 0.50,
+      border = "rounded",
+      preview = {
+        border = "rounded",
+        layout = "flex",
+        flip_columns = 120,
+        horizontal = "right:55%",
+        vertical = "down:45%",
+        scrollbar = "float",
+      },
+    },
+    keymap = {
+      builtin = {
+        true,
+        ["<C-d>"] = "preview-page-down",
+        ["<C-u>"] = "preview-page-up",
+      },
+      fzf = {
+        true,
+        ["ctrl-d"] = "preview-page-down",
+        ["ctrl-u"] = "preview-page-up",
+      },
+    },
+    actions = {
+      files = {
+        true,
+        -- Send selected/marked file(s) from any file/grep/buffer picker straight to OpenCode
+        ["alt-a"] = function(selected, opts)
+          require("sidekick.cli.picker.fzf-lua").send(selected, opts)
+        end,
+      },
+    },
+    files = {
+      cwd_prompt = false,
+      formatter = "path.filename_first",
+    },
+    grep = {
+      rg_glob = true,
+      glob_flag = "--iglob",
+      glob_separator = "%s%-%-%s",
+    },
+    lsp = {
+      jump1 = true,
+      includeDeclaration = true,
+    },
+    git = {
+      commits = {
+        actions = {
+          ["ctrl-v"] = function(selected)
+            local commit = selected[1] and selected[1]:match("^(%x+)")
+            if commit then
+              vim.cmd("DiffviewOpen " .. commit .. "^!")
+            end
+          end,
+        },
+      },
+      bcommits = {
+        actions = {
+          ["ctrl-v"] = function(selected)
+            local commit = selected[1] and selected[1]:match("^(%x+)")
+            if commit then
+              vim.cmd("DiffviewOpen " .. commit .. "^!")
+            end
+          end,
+        },
+      },
     },
   })
 
-  require("neogit").setup({
-    kind = "tab",
-    integrations = {
-      diffview = true,
-      mini_pick = true,
-    },
-    diff_viewer = "diffview",
-  })
+  fzf.register_ui_select(function(_, items)
+    local h = math.max(0.15, math.min(0.70, (#items + 4) / vim.o.lines))
+    return { winopts = { height = h, width = 0.60, row = 0.40 } }
+  end)
 end)
 
 -- AI / OpenCode CLI (sidekick.nvim) ==========================================
 later(function()
   add({ "https://github.com/folke/sidekick.nvim" })
-  local ai = require("utils.ai")
 
   local opencode_format = function(_, str)
     -- Close OpenCode's `@file` autocomplete popup cleanly after mention insertion
@@ -170,6 +281,9 @@ later(function()
     nes = { enabled = false },
     copilot = { status = { enabled = false } },
     cli = {
+      -- Neovim 0.13 `'autoread'` uses real-time OS file watchers natively.
+      watch = false,
+      picker = "fzf-lua",
       mux = { backend = "tmux", enabled = false },
       tools = {
         opencode = {
@@ -190,6 +304,8 @@ later(function()
       win = {
         layout = "right",
         split = { width = 0.45 },
+        -- Neovim 0.13 `'winpinned'`: `:only` (`<C-w>o`) never closes OpenCode.
+        wo = { winpinned = true },
         keys = {
           -- Free colliding `<C-...>` keys so OpenCode TUI receives them natively
           -- (`<C-p>` command palette, `<C-x>` leader, `<C-b>`/`<C-f>`/`<C-j>`/`<C-k>`).
@@ -198,33 +314,17 @@ later(function()
           prompt = false,
           nav_up = false,
           nav_down = false,
-          -- Native `MiniPick` file/buffer attachers (multi-mark with `<C-x>` + `<M-CR>`)
-          buffers_alt = {
-            "<a-b>",
-            function(t)
-              ai.sidekick_pick("buffers", t)
-            end,
-            mode = "nt",
-            desc = "attach buffer(s) via MiniPick",
-          },
-          files_alt = {
-            "<a-f>",
-            function(t)
-              ai.sidekick_pick("files", t)
-            end,
-            mode = "nt",
-            desc = "attach file(s) via MiniPick",
-          },
+          buffers_alt = { "<a-b>", "buffers", mode = "nt", desc = "attach buffer(s) via fzf-lua" },
+          files_alt = { "<a-f>", "files", mode = "nt", desc = "attach file(s) via fzf-lua" },
           prompt_alt = { "<a-p>", "prompt", mode = "t", desc = "insert prompt or context" },
         },
       },
       prompts = {
         plan = "Draft a clear, step-by-step implementation plan before editing any files for {this}.",
-        review_hunk = "Review this diff hunk for bugs, edge cases, and readability:\n{selection}",
-        fix_hunk = "Help me improve or fix this diff hunk:\n{selection}",
         diagnostics = "Help me fix the diagnostics in {file}:\n{diagnostics}",
         explain = "Explain {this}",
         fix = "Can you fix {this}?",
+        review = "Review {file} for bugs, edge cases, and readability.",
         tests = "Write focused unit tests for {this}",
         refactor = "Suggest clean refactoring improvements for {this}",
       },

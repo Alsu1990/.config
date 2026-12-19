@@ -13,7 +13,7 @@ now(function()
   })
 end)
 
--- Icons (also powers native vim.lsp.completion kind icons via tweak_lsp_kind)
+-- Icons (also powers native 0.12 vim.lsp.completion kind icons via tweak_lsp_kind)
 now(function()
   local ext3_blocklist = { scm = true, txt = true, yml = true }
   local ext4_blocklist = { json = true, yaml = true }
@@ -27,7 +27,7 @@ now(function()
   later(MiniIcons.tweak_lsp_kind)
 end)
 
--- Notifications & native ui2 message routing
+-- Notifications & Neovim 0.12 ui2 message routing
 now(function()
   require("mini.notify").setup()
   vim.notify = MiniNotify.make_notify()
@@ -214,7 +214,12 @@ later(function()
 end)
 
 later(function()
-  require("mini.bracketed").setup()
+  -- Free `[c`/`]c` (native diff change jump), `[C`/`]C` (Neovim 0.13 multicursor),
+  -- and `[i`/`]i` (handled by mini.indentscope).
+  require("mini.bracketed").setup({
+    comment = { suffix = "" },
+    indent = { suffix = "" },
+  })
 end)
 
 later(function()
@@ -312,7 +317,7 @@ later(function()
   require("mini.pairs").setup({ modes = { command = true } })
 end)
 
--- Multi-step Insert/Select ergonomics for native completion + vim.snippet + mini.pairs
+-- Multi-step Insert/Select ergonomics for native 0.12 completion + vim.snippet + mini.pairs
 later(function()
   local map_multistep = require("mini.keymap").map_multistep
   map_multistep({ "i", "s" }, "<Tab>", { "vimsnippet_next", "pmenu_next" })
@@ -321,15 +326,74 @@ later(function()
   map_multistep("i", "<BS>", { "minipairs_bs" })
 end)
 
--- Fuzzy Picker (also overrides vim.ui.select)
 later(function()
-  local pick = require("mini.pick")
-  pick.setup({
-    window = {},
-  })
-  vim.ui.select = pick.ui_select
+  require("mini.surround").setup()
+end)
+
+-- Editing & Navigation Enhancements ==========================================
+later(function()
+  require("mini.align").setup()
 end)
 
 later(function()
-  require("mini.surround").setup()
+  require("mini.cmdline").setup({
+    autocomplete = { delay = 50 },
+  })
+end)
+
+later(function()
+  require("mini.cursorword").setup()
+end)
+
+later(function()
+  local indentscope = require("mini.indentscope")
+  indentscope.setup({
+    symbol = "│",
+    draw = {
+      delay = 50,
+      animation = indentscope.gen_animation.none(),
+    },
+  })
+end)
+
+later(function()
+  require("mini.jump").setup()
+end)
+
+later(function()
+  -- Use `gs` instead of `<CR>` so Quickfix, Diffview, and cmdwin `<CR>` stay untouched.
+  require("mini.jump2d").setup({
+    mappings = {
+      start_jumping = "gs",
+    },
+    view = {
+      dim = true,
+      n_steps_ahead = 2,
+    },
+  })
+end)
+
+later(function()
+  require("mini.move").setup()
+end)
+
+later(function()
+  -- Global named sessions in stdpath('data')/session (no stray Session.vim files in repos).
+  require("mini.sessions").setup({
+    autoread = false,
+    autowrite = true,
+    file = "",
+  })
+end)
+
+later(function()
+  require("mini.splitjoin").setup()
+end)
+
+later(function()
+  require("mini.trailspace").setup()
+end)
+
+later(function()
+  require("mini.visits").setup()
 end)

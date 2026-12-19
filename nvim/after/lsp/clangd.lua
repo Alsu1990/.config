@@ -1,7 +1,7 @@
--- Clangd C/C++ LSP configuration (native vim.lsp.config)
+-- Clangd C/C++ LSP configuration (Neovim 0.12 vim.lsp.config)
 local function switch_source_header(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
-  local params = { uri = vim.uri_from_bufnr(bufnr) }
+  local params = { uri = vim.uri.from_buf(bufnr) }
   vim.lsp.buf_request(bufnr, "textDocument/switchSourceHeader", params, function(err, result)
     if err then
       vim.notify("Error switching source/header: " .. tostring(err), vim.log.levels.ERROR)
@@ -11,7 +11,7 @@ local function switch_source_header(bufnr)
       vim.notify("Corresponding source/header file not found", vim.log.levels.WARN)
       return
     end
-    vim.cmd.edit(vim.uri_to_fname(result))
+    vim.cmd.edit(vim.uri.to_fname(result))
   end)
 end
 

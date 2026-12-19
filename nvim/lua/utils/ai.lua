@@ -1,36 +1,11 @@
 local M = {}
 
 local SPLIT_WIDTHS = { 0.35, 0.45, 0.62 }
-local OPENCODE_TOOLS = { opencode = true, opencode_continue = true }
 
 local function workspace_root()
   return vim.fs.root(0, vim.g.auto_root or { ".git" }) or vim.fn.getcwd()
 end
 
-local function to_rel_mention(path, cwd)
-  if not path or path == "" then
-    return nil
-  end
-  cwd = cwd or workspace_root()
-  local ok_r, rel = pcall(vim.fs.relpath, cwd, path)
-  local p = (ok_r and rel and rel ~= "" and rel ~= ".") and rel or path
-  return "@" .. p
-end
-
---- Find the currently open Sidekick terminal window in the active tabpage, if any.
----@return integer?
-local function find_sidekick_win()
-  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-    local buf = vim.api.nvim_win_get_buf(win)
-    if vim.bo[buf].filetype == "sidekick_terminal" or vim.w[win].sidekick_cli ~= nil then
-      return win
-    end
-  end
-  return nil
-end
-
---- Find the active running OpenCode Sidekick terminal object, if any.
----@return table?
 local function active_sidekick_term()
   local ok, Terminal = pcall(require, "sidekick.cli.terminal")
   if not ok then
@@ -38,18 +13,20 @@ local function active_sidekick_term()
   end
   for _, term in pairs(Terminal.terminals or {}) do
     if term:is_running() then
-      local name = term.tool and term.tool.name
-      if not name or OPENCODE_TOOLS[name] then
-        return term
-      end
+      return term
     end
   end
   return nil
 end
 
+local function active_tool_name()
+  local term = active_sidekick_term()
+  return (term and term.tool and term.tool.name) or "opencode"
+end
+
 --- Find or create the main code editor window (never the Sidekick split or a float).
 ---@return integer
-local function find_editor_win()
+function M.find_editor_win()
   local is_editor_win = function(win)
     if not win or not vim.api.nvim_win_is_valid(win) then
       return false
@@ -90,147 +67,14 @@ local function find_editor_win()
   return vim.api.nvim_get_current_win()
 end
 
-M.find_editor_win = find_editor_win
+-- ─── Pinned Sidekick / OpenCode Actions ──────────────────────────────────────
 
-local function refocus_sidekick(sidekick_win)
-  local win = (sidekick_win and vim.api.nvim_win_is_valid(sidekick_win)) and sidekick_win or find_sidekick_win()
-  if win and vim.api.nvim_win_is_valid(win) then
-    vim.api.nvim_set_current_win(win)
-    vim.cmd.startinsert()
-  end
-end
-
--- ─── MiniPick `@file` / `@buffer` Pickers ────────────────────────────────────
-
---- Open `MiniPick` for project files or listed buffers and pass `@rel/path ` mentions to `on_pick`.
---- Supports single `<CR>` as well as `<C-x>` multi-mark + `<M-CR>`.
----@param kind "files"|"buffers"
----@param on_pick fun(text: string)
----@param opts? { cwd?: string, on_cancel?: fun() }
-function M.pick_mentions(kind, on_pick, opts)
-  opts = opts or {}
-  local MiniPick = require("mini.pick")
-  local cwd = opts.cwd or workspace_root()
-  local handled = false
-
-  local function emit_paths(paths)
-    local mentions = {}
-    for _, p in ipairs(paths) do
-      local m = to_rel_mention(p, cwd)
-      if m then
-        table.insert(mentions, m)
-      end
-    end
-    if #mentions > 0 then
-      handled = true
-      vim.schedule(function()
-        on_pick(table.concat(mentions, " ") .. " ")
-      end)
-    end
-  end
-
-  local function finish_if_cancelled()
-    if not handled and opts.on_cancel then
-      vim.schedule(opts.on_cancel)
-    end
-  end
-
-  if kind == "buffers" then
-    local items = {}
-    for _, b in ipairs(vim.api.nvim_list_bufs()) do
-      if vim.api.nvim_buf_is_loaded(b) and vim.bo[b].buflisted and vim.bo[b].buftype == "" then
-        local name = vim.api.nvim_buf_get_name(b)
-        if name ~= "" then
-          local rel = to_rel_mention(name, cwd) or name
-          table.insert(items, { bufnr = b, path = name, text = rel:gsub("^@", "") })
-        end
-      end
-    end
-    if #items == 0 then
-      vim.notify("OpenCode: no listed file buffers to attach", vim.log.levels.WARN)
-      finish_if_cancelled()
-      return
-    end
-    MiniPick.start({
-      source = {
-        name = "󰚩 Attach Buffer(s) → OpenCode (<CR> one • <C-x>+<M-CR> multi)",
-        items = items,
-        choose = function(item)
-          if item then
-            emit_paths({ item.path })
-          end
-        end,
-        choose_marked = function(marked)
-          local paths = {}
-          for _, it in ipairs(marked or {}) do
-            table.insert(paths, it.path)
-          end
-          emit_paths(paths)
-        end,
-      },
-    })
-    finish_if_cancelled()
-    return
-  end
-
-  MiniPick.builtin.files({}, {
-    source = {
-      cwd = cwd,
-      name = "󰚩 Attach File(s) → OpenCode (<CR> one • <C-x>+<M-CR> multi)",
-      choose = function(item)
-        if type(item) == "string" then
-          emit_paths({ cwd .. "/" .. item })
-        elseif type(item) == "table" and item.path then
-          emit_paths({ item.path })
-        end
-      end,
-      choose_marked = function(marked)
-        local paths = {}
-        for _, it in ipairs(marked or {}) do
-          if type(it) == "string" then
-            table.insert(paths, cwd .. "/" .. it)
-          elseif type(it) == "table" and it.path then
-            table.insert(paths, it.path)
-          end
-        end
-        emit_paths(paths)
-      end,
-    },
-  })
-  finish_if_cancelled()
-end
-
---- Sidekick terminal action powering `<A-f>` / `<A-b>` with `MiniPick`.
----@param kind "files"|"buffers"
----@param terminal table
-function M.sidekick_pick(kind, terminal)
-  vim.cmd.stopinsert()
-  vim.schedule(function()
-    M.pick_mentions(kind, function(text)
-      terminal.normal_mode = false
-      terminal:send(text)
-      terminal:focus()
-    end, {
-      cwd = terminal.cwd or workspace_root(),
-      on_cancel = function()
-        terminal:focus()
-      end,
-    })
-  end)
-end
-
--- ─── Pinned OpenCode Sidekick Actions & Custom Contexts ──────────────────────
-
---- Toggle the pinned `opencode` Sidekick split (never prompts across other CLI tools).
+--- Toggle the active Sidekick OpenCode split (hides in 1 press whenever open).
 function M.toggle()
   local term = active_sidekick_term()
   if term then
     if term:is_open() then
-      if term:is_focused() then
-        term:hide()
-      else
-        term:focus()
-      end
+      term:hide()
     else
       term:focus()
     end
@@ -239,7 +83,7 @@ function M.toggle()
   require("sidekick.cli").toggle({ name = "opencode", focus = true })
 end
 
---- Launch or focus `opencode --continue` to resume the most recent session in this repo.
+--- Launch or focus `opencode --continue` to resume the most recent session.
 function M.continue_session()
   local term = active_sidekick_term()
   if term then
@@ -249,41 +93,56 @@ function M.continue_session()
   require("sidekick.cli").toggle({ name = "opencode_continue", focus = true })
 end
 
---- Open Sidekick's prompt picker, always sending the chosen prompt to `opencode`.
+--- Open Sidekick's prompt picker and send the chosen prompt to the active OpenCode session.
 function M.prompt()
   local cli = require("sidekick.cli")
   cli.prompt(function(_, text)
     if text then
-      cli.send({ name = "opencode", text = text, focus = true })
+      cli.send({ name = active_tool_name(), text = text, focus = true })
     end
   end)
 end
 
---- Send the current file reference directly to `opencode`.
+--- Send the current file reference (`{file}`) to OpenCode.
 function M.send_file()
-  require("sidekick.cli").send({ name = "opencode", msg = "{file}", focus = true })
+  require("sidekick.cli").send({ name = active_tool_name(), msg = "{file}", focus = true })
 end
 
---- Send the current cursor position (`@file :L<n>`) directly to `opencode`.
-function M.send_location()
-  require("sidekick.cli").send({ name = "opencode", msg = "{position}", focus = true })
+--- Send the current cursor location or visual selection (`{this}`) to OpenCode.
+function M.send_this()
+  require("sidekick.cli").send({ name = active_tool_name(), msg = "{this}", focus = true })
 end
 
---- Send a text string directly to the active Sidekick `opencode` session.
+--- Send a text string directly to the active Sidekick OpenCode session.
 ---@param text string
 ---@param opts? { submit?: boolean, focus?: boolean }
 function M.send_command(text, opts)
   opts = opts or {}
-  local term = active_sidekick_term()
   require("sidekick.cli").send({
-    name = (term and term.tool and term.tool.name) or "opencode",
+    name = active_tool_name(),
     text = { { { text } } },
     submit = opts.submit ~= false,
     focus = opts.focus ~= false,
   })
 end
 
---- Cycle Sidekick right-split width (`35%` -> `45%` -> `62%`) without leaving the terminal (`<A-w>`).
+--- Toggle the active Sidekick terminal window between Right Split and Float (`<A-z>`).
+function M.toggle_layout()
+  local term = active_sidekick_term()
+  if not term then
+    vim.notify("OpenCode: no active Sidekick terminal session", vim.log.levels.WARN)
+    return
+  end
+  local next_layout = (term.opts.layout == "float") and "right" or "float"
+  term.opts.layout = next_layout
+  if term:is_open() then
+    term:hide()
+    term:focus()
+  end
+  vim.notify("OpenCode: layout → " .. next_layout, vim.log.levels.INFO)
+end
+
+--- Cycle Sidekick right-split width (`35%` -> `45%` -> `62%`) using Neovim 0.13 `nvim_win_resize`.
 function M.cycle_width()
   local term = active_sidekick_term()
   if not term then
@@ -309,29 +168,10 @@ function M.cycle_width()
   term.opts.split = term.opts.split or {}
   term.opts.split.width = next_w
   if term:is_open() and term.win and vim.api.nvim_win_is_valid(term.win) then
-    vim.api.nvim_win_set_width(term.win, math.floor(vim.o.columns * next_w))
+    vim.api.nvim_win_resize(term.win, math.floor(vim.o.columns * next_w), -1, { anchor = "right" })
   end
   vim.notify(string.format("OpenCode: split width → %d%%", math.floor(next_w * 100)), vim.log.levels.INFO)
 end
-
---- Toggle the active Sidekick terminal window between the Right Split and a Floating Window (`<A-z>`).
-function M.toggle_layout()
-  local term = active_sidekick_term()
-  if not term then
-    vim.notify("OpenCode: no active Sidekick terminal session", vim.log.levels.WARN)
-    return
-  end
-  local next_layout = (term.opts.layout == "float") and "right" or "float"
-  term.opts.layout = next_layout
-  if term:is_open() then
-    term:hide()
-    term:focus()
-  end
-  vim.notify("OpenCode: switched layout to `" .. next_layout .. "`", vim.log.levels.INFO)
-end
-
--- Sidekick's built-in contexts are sufficient now: `{file}`, `{position}`,
--- `{selection}`, `{quickfix}`, etc. Review/diff views use `{selection}`.
 
 -- ─── Quickfix -> OpenCode Bridge (`<leader>aq` / `<leader>aQ`) ───────────────
 
@@ -385,190 +225,15 @@ function M.send_qf(all)
   M.send_command(table.concat(lines, "\n") .. "\n", { submit = false, focus = true })
 end
 
--- ─── Live-History Neovim Markdown Compose Split (`<C-g>`) ────────────────────
-
---- Open a 12-line Markdown compose split on the left while keeping OpenCode's live
---- conversation history 100% visible on the right (`<C-g>` inside Sidekick or `:AiCompose`).
-function M.compose_prompt()
-  vim.cmd.stopinsert()
-
-  local existing = M._compose
-  if existing and existing.win and vim.api.nvim_win_is_valid(existing.win) then
-    if existing.tab == vim.api.nvim_get_current_tabpage() then
-      vim.api.nvim_set_current_win(existing.win)
-      vim.schedule(function()
-        vim.cmd.startinsert()
-      end)
-      return
-    end
-  end
-
-  local sidekick_win = find_sidekick_win()
-  local editor_win = find_editor_win()
-  vim.api.nvim_set_current_win(editor_win)
-  vim.cmd("noswapfile botright 12new")
-
-  local win = vim.api.nvim_get_current_win()
-  local buf = vim.api.nvim_get_current_buf()
-  local group = vim.api.nvim_create_augroup("ai_live_compose_" .. buf, { clear = true })
-
-  vim.bo[buf].buftype = "nofile"
-  vim.bo[buf].bufhidden = "wipe"
-  vim.bo[buf].swapfile = false
-  vim.bo[buf].filetype = "markdown"
-  vim.wo[win].wrap = true
-  vim.wo[win].winbar =
-    "%#DiagnosticInfo# 󰚩 Compose → OpenCode %* %#Comment#(<C-s> / q paste • <A-CR> submit • <A-f>/<A-b> @file • <C-l> OpenCode • ZQ cancel)%*"
-
-  local state = {
-    buf = buf,
-    win = win,
-    sidekick_win = sidekick_win,
-    group = group,
-    tab = vim.api.nvim_win_get_tabpage(win),
-  }
-  M._compose = state
-
-  local closed = false
-  local function cleanup()
-    if closed then
-      return false
-    end
-    closed = true
-    if M._compose == state then
-      M._compose = nil
-    end
-    pcall(vim.api.nvim_del_augroup_by_id, group)
-    return true
-  end
-
-  local function read_body()
-    if not vim.api.nvim_buf_is_valid(buf) then
-      return ""
-    end
-    local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-    return vim.trim(table.concat(lines, "\n"))
-  end
-
-  local function apply_and_close(submit, refocus)
-    if not cleanup() then
-      return
-    end
-    local body = read_body()
-    if vim.api.nvim_win_is_valid(win) and #vim.api.nvim_tabpage_list_wins(0) > 1 then
-      pcall(vim.api.nvim_win_close, win, true)
-    end
-    if body ~= "" then
-      M.send_command(body, { submit = submit == true, focus = refocus ~= false })
-    elseif refocus ~= false then
-      vim.schedule(function()
-        refocus_sidekick(sidekick_win)
-      end)
-    end
-  end
-
-  local function cancel_and_close()
-    if not cleanup() then
-      return
-    end
-    if vim.api.nvim_win_is_valid(win) and #vim.api.nvim_tabpage_list_wins(0) > 1 then
-      pcall(vim.api.nvim_win_close, win, true)
-    end
-    vim.schedule(function()
-      refocus_sidekick(sidekick_win)
-    end)
-  end
-
-  local function insert_mention(kind)
-    local was_insert = vim.api.nvim_get_mode().mode:sub(1, 1) == "i"
-    vim.cmd.stopinsert()
-    M.pick_mentions(kind, function(text)
-      if vim.api.nvim_win_is_valid(win) and vim.api.nvim_buf_is_valid(buf) then
-        vim.api.nvim_set_current_win(win)
-        vim.api.nvim_put({ text }, "c", true, true)
-        if was_insert then
-          vim.cmd.startinsert()
-        end
-      end
-    end, {
-      on_cancel = function()
-        if vim.api.nvim_win_is_valid(win) then
-          vim.api.nvim_set_current_win(win)
-          if was_insert then
-            vim.cmd.startinsert()
-          end
-        end
-      end,
-    })
-  end
-
-  vim.keymap.set({ "n", "i" }, "<A-f>", function()
-    insert_mention("files")
-  end, { buffer = buf, silent = true, desc = "Insert @file via MiniPick" })
-  vim.keymap.set({ "n", "i" }, "<A-b>", function()
-    insert_mention("buffers")
-  end, { buffer = buf, silent = true, desc = "Insert @buffer via MiniPick" })
-
-  vim.keymap.set({ "n", "i", "x" }, "<C-s>", function()
-    vim.cmd.stopinsert()
-    apply_and_close(false, true)
-  end, { buffer = buf, silent = true, desc = "Paste prompt into OpenCode" })
-
-  vim.keymap.set({ "n", "i", "x" }, "<A-CR>", function()
-    vim.cmd.stopinsert()
-    apply_and_close(true, true)
-  end, { buffer = buf, silent = true, desc = "Paste and submit prompt to OpenCode" })
-
-  vim.keymap.set("n", "q", function()
-    apply_and_close(false, true)
-  end, { buffer = buf, silent = true, desc = "Paste prompt into OpenCode" })
-
-  vim.keymap.set("n", "<C-c>", cancel_and_close, { buffer = buf, silent = true, desc = "Cancel compose" })
-  vim.keymap.set("n", "ZQ", cancel_and_close, { buffer = buf, silent = true, desc = "Cancel compose" })
-
-  vim.api.nvim_create_autocmd({ "BufWipeout", "BufUnload" }, {
-    group = group,
-    buffer = buf,
-    callback = function()
-      cleanup()
-    end,
-  })
-
-  vim.api.nvim_create_autocmd("WinEnter", {
-    group = group,
-    callback = function()
-      if vim.api.nvim_get_current_tabpage() ~= state.tab then
-        return
-      end
-      local cur_win = vim.api.nvim_get_current_win()
-      local cur_buf = vim.api.nvim_win_get_buf(cur_win)
-      if vim.bo[cur_buf].filetype == "sidekick_terminal" or vim.w[cur_win].sidekick_cli ~= nil then
-        apply_and_close(false, false)
-        vim.schedule(function()
-          vim.cmd.startinsert()
-        end)
-      end
-    end,
-  })
-
-  vim.schedule(function()
-    if vim.api.nvim_win_is_valid(win) then
-      vim.api.nvim_set_current_win(win)
-      vim.cmd.startinsert()
-    end
-  end)
-end
-
 -- ─── Terminal File Jumping & Buffer Keymaps ──────────────────────────────────
 
---- Jump from a `file:///path#L10` or `@path/to/file:10` reference under the cursor in
---- the Sidekick terminal buffer directly into the main editor window.
+--- Jump from a `file:///path#L10` or `@path:10` reference in Sidekick terminal to editor.
 function M.goto_file_from_terminal()
   local line_str = vim.api.nvim_get_current_line()
   local col = vim.api.nvim_win_get_cursor(0)[2] + 1
 
   local function open_in_editor(filepath, lnum)
-    local win = find_editor_win()
+    local win = M.find_editor_win()
     vim.api.nvim_set_current_win(win)
     pcall(vim.cmd, "edit " .. vim.fn.fnameescape(filepath))
     if lnum and lnum > 0 then
@@ -578,13 +243,24 @@ function M.goto_file_from_terminal()
     vim.cmd.stopinsert()
   end
 
-  for s, url, e in line_str:gmatch("()file://([^%s%)%]\"'<>]+)()") do
-    if col >= s and col <= e then
-      local p, lnum = url:match("^([^#]+)#L(%d+)")
-      if vim.fn.filereadable(p or url) == 1 then
-        return open_in_editor(p or url, tonumber(lnum) or 0)
-      end
+  local function try_uri(uri)
+    local base, lnum = uri:match("^([^#]+)#L(%d+)")
+    local fname = vim.uri.to_fname(base or uri)
+    if fname and vim.fn.filereadable(fname) == 1 then
+      open_in_editor(fname, tonumber(lnum) or 0)
+      return true
     end
+    return false
+  end
+
+  for s, uri, e in line_str:gmatch("()(file://[^%s%)%]\"'<>]+)()") do
+    if col >= s and col <= e and try_uri(uri) then
+      return
+    end
+  end
+  local line_uri = line_str:match("(file://[^%s%)%]\"'<>]+)")
+  if line_uri and try_uri(line_uri) then
+    return
   end
 
   local cfile = vim.fn.expand("<cfile>"):gsub("^@", "")
@@ -601,39 +277,13 @@ function M.goto_file_from_terminal()
   vim.notify("OpenCode: file not found under cursor: " .. tostring(cfile), vim.log.levels.WARN)
 end
 
---- Configure buffer-local enhancements on every Sidekick terminal buffer.
+--- Buffer-local enhancements on every Sidekick terminal buffer.
 ---@param buf integer
 function M.setup_terminal_buffer(buf)
-  vim.keymap.set(
-    "t",
-    "<c-g>",
-    M.compose_prompt,
-    { buffer = buf, silent = true, desc = "OpenCode: Compose prompt in Neovim (keeps chat visible)" }
-  )
-  vim.keymap.set(
-    { "t", "n" },
-    "<a-z>",
-    M.toggle_layout,
-    { buffer = buf, silent = true, desc = "OpenCode: Toggle Split / Float layout" }
-  )
-  vim.keymap.set(
-    { "t", "n" },
-    "<a-w>",
-    M.cycle_width,
-    { buffer = buf, silent = true, desc = "OpenCode: Cycle Split Width (35% / 45% / 62%)" }
-  )
-  vim.keymap.set(
-    "n",
-    "gf",
-    M.goto_file_from_terminal,
-    { buffer = buf, silent = true, desc = "OpenCode: Open file under cursor in editor" }
-  )
-  vim.keymap.set(
-    "n",
-    "gF",
-    M.goto_file_from_terminal,
-    { buffer = buf, silent = true, desc = "OpenCode: Open file+line under cursor in editor" }
-  )
+  vim.keymap.set({ "t", "n" }, "<a-z>", M.toggle_layout, { buffer = buf, silent = true, desc = "OpenCode: Toggle Split / Float" })
+  vim.keymap.set({ "t", "n" }, "<a-w>", M.cycle_width, { buffer = buf, silent = true, desc = "OpenCode: Cycle Split Width" })
+  vim.keymap.set("n", "gf", M.goto_file_from_terminal, { buffer = buf, silent = true, desc = "OpenCode: Open file under cursor" })
+  vim.keymap.set("n", "gF", M.goto_file_from_terminal, { buffer = buf, silent = true, desc = "OpenCode: Open file+line under cursor" })
 end
 
 function M.setup()
@@ -644,10 +294,6 @@ function M.setup()
       M.setup_terminal_buffer(ev.buf)
     end,
   })
-
-  vim.api.nvim_create_user_command("AiCompose", function()
-    M.compose_prompt()
-  end, { desc = "Open live-history Neovim Markdown compose split for OpenCode" })
 
   vim.api.nvim_create_user_command("AiContinue", function()
     M.continue_session()

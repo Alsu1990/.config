@@ -3,6 +3,7 @@ local M = {}
 local api = vim.api
 
 local shell_state = { buf = nil, win = nil }
+local lg_state = { buf = nil, win = nil }
 
 local function float_cfg(width_ratio, height_ratio, title)
   local w = math.floor(vim.o.columns * width_ratio)
@@ -18,6 +19,41 @@ local function float_cfg(width_ratio, height_ratio, title)
     title = title and (" " .. title .. " ") or nil,
     title_pos = title and "center" or nil,
   }
+end
+
+--- Toggle a centered floating LazyGit window anchored to the active Git root.
+function M.toggle_lazygit()
+  if lg_state.win and api.nvim_win_is_valid(lg_state.win) then
+    api.nvim_win_close(lg_state.win, true)
+    lg_state.win = nil
+    return
+  end
+  if vim.fn.executable("lazygit") == 0 then
+    vim.notify("LazyGit executable not found in PATH", vim.log.levels.ERROR)
+    return
+  end
+
+  local cwd = vim.fs.root(0, { ".git" }) or vim.fn.getcwd()
+
+  local buf = api.nvim_create_buf(false, true)
+  vim.bo[buf].bufhidden = "wipe"
+  vim.bo[buf].swapfile = false
+  local win = api.nvim_open_win(buf, true, float_cfg(0.92, 0.90, "LazyGit — " .. vim.fs.basename(cwd)))
+  lg_state = { buf = buf, win = win }
+
+  vim.fn.jobstart({ "lazygit" }, {
+    term = true,
+    cwd = cwd,
+    on_exit = function()
+      vim.schedule(function()
+        if lg_state.win and api.nvim_win_is_valid(lg_state.win) then
+          pcall(api.nvim_win_close, lg_state.win, true)
+        end
+        lg_state = { buf = nil, win = nil }
+      end)
+    end,
+  })
+  vim.cmd.startinsert()
 end
 
 --- Toggle a persistent floating shell terminal (`<C-/>`).

@@ -26,97 +26,89 @@ Config.new_autocmd("FileType", {
   vim.keymap.set("n", "q", "<Cmd>close<CR>", { buffer = args.buf, silent = true, nowait = true })
 end, "Close utility windows with 'q'")
 
--- Auto-reload backup for external edits (Sidekick also watches buffers via uv.new_fs_event)
-Config.new_autocmd({ "FocusGained", "TermClose", "TermLeave", "BufEnter" }, "*", function()
-  if vim.o.buftype ~= "nofile" and vim.fn.getcmdwintype() == "" then
-    vim.cmd("silent! checktime")
-  end
-end, "Check external file modifications")
+-- Disable visual guides (indentscope / cursorword) on non-code utility & terminal buffers
+Config.new_autocmd("FileType", {
+  "help",
+  "man",
+  "qf",
+  "query",
+  "checkhealth",
+  "lspinfo",
+  "startuptime",
+  "mininotify*",
+  "minifiles",
+  "fzf",
+  "sidekick_terminal",
+  "DiffviewFiles",
+  "DiffviewFileHistory",
+  "mason",
+}, function(args)
+  vim.b[args.buf].miniindentscope_disable = true
+  vim.b[args.buf].minicursorword_disable = true
+end, "Disable indentscope and cursorword on utility buffers")
 
--- Native cmdline autocompletion popup (`:`, `/`, `?`)
-Config.new_autocmd("CmdlineChanged", { ":", "/", "?" }, function()
-  vim.fn.wildtrigger()
-end, "Trigger native cmdline autocompletion")
+Config.new_autocmd("TermOpen", "*", function(args)
+  vim.b[args.buf].miniindentscope_disable = true
+  vim.b[args.buf].minicursorword_disable = true
+end, "Disable indentscope and cursorword on terminal buffers")
 
--- Native LSP completion on LspAttach (server autotrigger + debounced keyword typing)
-local lsp_cmp_timers = {}
+-- Native Neovim 0.12 LSP completion on LspAttach (auto-triggers while typing)
+local lsp_cmp_timer = vim.uv.new_timer()
 
 Config.new_autocmd("LspAttach", "*", function(ev)
   local client = vim.lsp.get_client_by_id(ev.data.client_id)
-  if not client or not client:supports_method("textDocument/completion") then
+  if not client then
     return
   end
+  if client:supports_method("textDocument/completion") then
+    -- Disable word-based `autocomplete` on LSP buffers so member access isn't
+    -- cluttered by buffer words; trigger LSP on server triggerCharacters AND
+    -- debounced keyword typing via `vim.lsp.completion.get()`.
+    vim.bo[ev.buf].autocomplete = false
+    vim.lsp.completion.enable(true, client.id, ev.buf, { autotrigger = true })
 
-  local buf = ev.buf
-  -- Disable word-based `autocomplete` on LSP buffers so member access isn't
-  -- cluttered by buffer words; trigger LSP on server triggerCharacters AND
-  -- debounced keyword typing via `vim.lsp.completion.get()`.
-  vim.bo[buf].autocomplete = false
-  vim.lsp.completion.enable(true, client.id, buf, { autotrigger = true })
+    local buf = ev.buf
+    local grp = vim.api.nvim_create_augroup("native_lsp_autotrigger_" .. buf, { clear = true })
 
-  local grp = vim.api.nvim_create_augroup("native_lsp_autotrigger_" .. buf, { clear = true })
-  local timer = lsp_cmp_timers[buf]
-  if not timer then
-    timer = vim.uv.new_timer()
-    lsp_cmp_timers[buf] = timer
+    vim.api.nvim_create_autocmd("InsertCharPre", {
+      group = grp,
+      buffer = buf,
+      desc = "Auto-trigger native LSP completion on keyword typing",
+      callback = function()
+        lsp_cmp_timer:stop()
+        if vim.fn.pumvisible() ~= 0 then
+          return
+        end
+        local ch = vim.v.char
+        if not ch or not ch:match("[%w_]") then
+          return
+        end
+        lsp_cmp_timer:start(
+          75,
+          0,
+          vim.schedule_wrap(function()
+            if
+              vim.api.nvim_get_current_buf() == buf
+              and vim.api.nvim_get_mode().mode == "i"
+              and vim.fn.pumvisible() == 0
+            then
+              vim.lsp.completion.get()
+            end
+          end)
+        )
+      end,
+    })
+
+    vim.api.nvim_create_autocmd("InsertLeave", {
+      group = grp,
+      buffer = buf,
+      desc = "Cancel pending native LSP completion trigger",
+      callback = function()
+        lsp_cmp_timer:stop()
+      end,
+    })
   end
-
-  vim.api.nvim_create_autocmd("InsertCharPre", {
-    group = grp,
-    buffer = buf,
-    desc = "Auto-trigger native LSP completion on keyword typing",
-    callback = function()
-      timer:stop()
-      if vim.fn.pumvisible() ~= 0 then
-        return
-      end
-      local ch = vim.v.char
-      if not ch or not ch:match("[%w_]") then
-        return
-      end
-      timer:start(
-        75,
-        0,
-        vim.schedule_wrap(function()
-          if
-            vim.api.nvim_buf_is_valid(buf)
-            and vim.api.nvim_get_current_buf() == buf
-            and vim.api.nvim_get_mode().mode == "i"
-            and vim.fn.pumvisible() == 0
-          then
-            vim.lsp.completion.get()
-          end
-        end)
-      )
-    end,
-  })
-
-  vim.api.nvim_create_autocmd("InsertLeave", {
-    group = grp,
-    buffer = buf,
-    desc = "Cancel pending native LSP completion trigger",
-    callback = function()
-      timer:stop()
-    end,
-  })
-end, "Enable native LSP completion")
-
-Config.new_autocmd("LspDetach", "*", function(ev)
-  -- Another completion-capable client may still be attached to this buffer.
-  for _, client in ipairs(vim.lsp.get_clients({ bufnr = ev.buf })) do
-    if client.id ~= ev.data.client_id and client:supports_method("textDocument/completion") then
-      return
-    end
-  end
-
-  local timer = lsp_cmp_timers[ev.buf]
-  if timer then
-    timer:stop()
-    timer:close()
-    lsp_cmp_timers[ev.buf] = nil
-  end
-  pcall(vim.api.nvim_del_augroup_by_name, "native_lsp_autotrigger_" .. ev.buf)
-end, "Cleanup native LSP completion trigger")
+end, "Enable native 0.12 LSP completion")
 
 -- Filetypes ==================================================================
 vim.filetype.add({
