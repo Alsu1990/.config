@@ -130,7 +130,6 @@ end)
 later(function()
   add({ "https://github.com/folke/sidekick.nvim" })
   local ai = require("utils.ai")
-  ai.patch_sidekick_location()
 
   local opencode_format = function(_, str)
     -- Close OpenCode's `@file` autocomplete popup cleanly after mention insertion
@@ -162,7 +161,6 @@ later(function()
           format = opencode_format,
         },
       },
-      context = ai.context_resolvers(),
       win = {
         layout = "right",
         split = { width = 0.45 },
@@ -196,8 +194,8 @@ later(function()
       },
       prompts = {
         plan = "Draft a clear, step-by-step implementation plan before editing any files for {this}.",
-        review_hunk = "Review this diff hunk for bugs, edge cases, and readability:\n{hunk}",
-        fix_hunk = "Help me improve or fix this diff hunk:\n{hunk}",
+        review_hunk = "Review this diff hunk for bugs, edge cases, and readability:\n{selection}",
+        fix_hunk = "Help me improve or fix this diff hunk:\n{selection}",
         diagnostics = "Help me fix the diagnostics in {file}:\n{diagnostics}",
         explain = "Explain {this}",
         fix = "Can you fix {this}?",

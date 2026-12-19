@@ -1,6 +1,7 @@
 local M = {}
 
 local SPLIT_WIDTHS = { 0.35, 0.45, 0.62 }
+local OPENCODE_TOOLS = { opencode = true, opencode_continue = true }
 
 local function workspace_root()
   return vim.fs.root(0, vim.g.auto_root or { ".git" }) or vim.fn.getcwd()
@@ -28,7 +29,7 @@ local function find_sidekick_win()
   return nil
 end
 
---- Find the active running Sidekick terminal object, if any.
+--- Find the active running OpenCode Sidekick terminal object, if any.
 ---@return table?
 local function active_sidekick_term()
   local ok, Terminal = pcall(require, "sidekick.cli.terminal")
@@ -37,7 +38,10 @@ local function active_sidekick_term()
   end
   for _, term in pairs(Terminal.terminals or {}) do
     if term:is_running() then
-      return term
+      local name = term.tool and term.tool.name
+      if not name or OPENCODE_TOOLS[name] then
+        return term
+      end
     end
   end
   return nil
@@ -255,9 +259,14 @@ function M.prompt()
   end)
 end
 
---- Send the current file reference (including `gitreview://` buffers) directly to `opencode`.
+--- Send the current file reference directly to `opencode`.
 function M.send_file()
   require("sidekick.cli").send({ name = "opencode", msg = "{file}", focus = true })
+end
+
+--- Send the current cursor position (`@file :L<n>`) directly to `opencode`.
+function M.send_location()
+  require("sidekick.cli").send({ name = "opencode", msg = "{position}", focus = true })
 end
 
 --- Send a text string directly to the active Sidekick `opencode` session.
@@ -321,109 +330,8 @@ function M.toggle_layout()
   vim.notify("OpenCode: switched layout to `" .. next_layout .. "`", vim.log.levels.INFO)
 end
 
---- Custom Sidekick `cli.context` resolvers so ALL `<leader>ap` prompts understand
---- `gitreview://` Commit-Stride buffers and `{hunk}` (`mini.diff` unified hunk under cursor).
----@return table<string, fun(ctx: table): any>
-function M.context_resolvers()
-  local function format_review_buf(ctx, include_pos)
-    local buf = ctx.buf
-    if not buf or not vim.api.nvim_buf_is_valid(buf) or not vim.b[buf].git_review_relpath then
-      return nil
-    end
-    local rel = vim.b[buf].git_review_relpath
-    local commit = vim.b[buf].git_review_commit
-    if not include_pos then
-      return commit and string.format("@%s (commit %s)", rel, commit) or ("@" .. rel)
-    end
-    local l1, l2 = ctx.row or 1, ctx.row or 1
-    if ctx.range and ctx.range.from and ctx.range.to then
-      l1 = math.min(ctx.range.from[1], ctx.range.to[1])
-      l2 = math.max(ctx.range.from[1], ctx.range.to[1])
-    end
-    local range = (l1 == l2) and (":L" .. l1) or string.format(":L%d-L%d", l1, l2)
-    return commit and string.format("@%s %s (commit %s)", rel, range, commit) or string.format("@%s %s", rel, range)
-  end
-
-  return {
-    position = function(ctx)
-      local custom = format_review_buf(ctx, true)
-      if custom then
-        return custom
-      end
-      local Loc = require("sidekick.cli.context.location")
-      return Loc.is_file(ctx.buf) and Loc.get(ctx, { kind = "position" }) or false
-    end,
-    file = function(ctx)
-      local custom = format_review_buf(ctx, false)
-      if custom then
-        return custom
-      end
-      local Loc = require("sidekick.cli.context.location")
-      return Loc.is_file(ctx.buf) and Loc.get(ctx, { kind = "file" }) or false
-    end,
-    hunk = function(ctx)
-      local buf = ctx.buf
-      if not buf or not vim.api.nvim_buf_is_valid(buf) then
-        return false
-      end
-      local ok_d, diff = pcall(require, "mini.diff")
-      local data = ok_d and diff.get_buf_data(buf) or nil
-      if not data or not data.ref_text or not data.hunks or #data.hunks == 0 then
-        return false
-      end
-      local row = ctx.row or 1
-      local target_hunk
-      for _, h in ipairs(data.hunks) do
-        local h_start = math.max(1, h.buf_start)
-        local h_end = math.max(h_start, h.buf_start + math.max(1, h.buf_count) - 1)
-        if row >= h_start - 1 and row <= h_end + 1 then
-          target_hunk = h
-          break
-        end
-      end
-      if not target_hunk then
-        return false
-      end
-      local ref_lines = vim.split(data.ref_text, "\n", { plain = true })
-      local buf_lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-      local ok_gr, gr = pcall(require, "utils.git_review")
-      local h_start = math.max(1, target_hunk.buf_start)
-      local h_end = math.max(h_start, target_hunk.buf_start + math.max(1, target_hunk.buf_count) - 1)
-      local loc = (ok_gr and gr.format_location(buf, h_start, h_end))
-        or to_rel_mention(vim.api.nvim_buf_get_name(buf), ctx.cwd)
-        or "current buffer"
-      local out = { loc, "```diff" }
-      if target_hunk.ref_count > 0 then
-        for r = target_hunk.ref_start, math.min(#ref_lines, target_hunk.ref_start + target_hunk.ref_count - 1) do
-          table.insert(out, "- " .. (ref_lines[r] or ""))
-        end
-      end
-      if target_hunk.buf_count > 0 then
-        for b = target_hunk.buf_start, math.min(#buf_lines, target_hunk.buf_start + target_hunk.buf_count - 1) do
-          table.insert(out, "+ " .. (buf_lines[b] or ""))
-        end
-      end
-      table.insert(out, "```")
-      return out
-    end,
-  }
-end
-
---- Extend Sidekick's `Loc.is_file` so built-in `{this}` triggers `{position}` on `gitreview://` buffers.
-function M.patch_sidekick_location()
-  local ok, Loc = pcall(require, "sidekick.cli.context.location")
-  if not ok or Loc._home_patched then
-    return
-  end
-  local orig_is_file = Loc.is_file
-  Loc.is_file = function(buf)
-    if buf and vim.api.nvim_buf_is_valid(buf) and vim.b[buf].git_review_relpath ~= nil then
-      return true
-    end
-    return orig_is_file(buf)
-  end
-  Loc._home_patched = true
-end
+-- Sidekick's built-in contexts are sufficient now: `{file}`, `{position}`,
+-- `{selection}`, `{quickfix}`, etc. Review/diff views use `{selection}`.
 
 -- ─── Quickfix -> OpenCode Bridge (`<leader>aq` / `<leader>aQ`) ───────────────
 
@@ -442,8 +350,7 @@ local function format_qf_entry(item, cwd)
   return string.format("- %s [%s]: %s", loc, sev, vim.trim(item.text or ""))
 end
 
---- Send the current Quickfix entry (`all = false`) or all entries (`all = true`) to OpenCode
---- and automatically save an invisible Git AI checkpoint (`<leader>gA`).
+--- Send the current Quickfix entry (`all = false`) or all entries (`all = true`) to OpenCode.
 ---@param all? boolean
 function M.send_qf(all)
   local qf = vim.fn.getqflist({ items = 1, idx = 0, title = 1 })
@@ -453,12 +360,7 @@ function M.send_qf(all)
     return
   end
 
-  local ok_gr, git_review = pcall(require, "utils.git_review")
-  local cwd = (ok_gr and git_review.git_root()) or workspace_root()
-  if ok_gr then
-    git_review.save_checkpoint("before QF fix", true)
-  end
-
+  local cwd = workspace_root()
   local selected = {}
   if all then
     selected = items
@@ -490,12 +392,15 @@ end
 function M.compose_prompt()
   vim.cmd.stopinsert()
 
-  if M._compose and M._compose.win and vim.api.nvim_win_is_valid(M._compose.win) then
-    vim.api.nvim_set_current_win(M._compose.win)
-    vim.schedule(function()
-      vim.cmd.startinsert()
-    end)
-    return
+  local existing = M._compose
+  if existing and existing.win and vim.api.nvim_win_is_valid(existing.win) then
+    if existing.tab == vim.api.nvim_get_current_tabpage() then
+      vim.api.nvim_set_current_win(existing.win)
+      vim.schedule(function()
+        vim.cmd.startinsert()
+      end)
+      return
+    end
   end
 
   local sidekick_win = find_sidekick_win()
@@ -515,7 +420,14 @@ function M.compose_prompt()
   vim.wo[win].winbar =
     "%#DiagnosticInfo# 󰚩 Compose → OpenCode %* %#Comment#(<C-s> / q paste • <A-CR> submit • <A-f>/<A-b> @file • <C-l> OpenCode • ZQ cancel)%*"
 
-  M._compose = { buf = buf, win = win, sidekick_win = sidekick_win, group = group }
+  local state = {
+    buf = buf,
+    win = win,
+    sidekick_win = sidekick_win,
+    group = group,
+    tab = vim.api.nvim_win_get_tabpage(win),
+  }
+  M._compose = state
 
   local closed = false
   local function cleanup()
@@ -523,7 +435,9 @@ function M.compose_prompt()
       return false
     end
     closed = true
-    M._compose = nil
+    if M._compose == state then
+      M._compose = nil
+    end
     pcall(vim.api.nvim_del_augroup_by_id, group)
     return true
   end
@@ -623,6 +537,9 @@ function M.compose_prompt()
   vim.api.nvim_create_autocmd("WinEnter", {
     group = group,
     callback = function()
+      if vim.api.nvim_get_current_tabpage() ~= state.tab then
+        return
+      end
       local cur_win = vim.api.nvim_get_current_win()
       local cur_buf = vim.api.nvim_win_get_buf(cur_win)
       if vim.bo[cur_buf].filetype == "sidekick_terminal" or vim.w[cur_win].sidekick_cli ~= nil then

@@ -89,11 +89,8 @@ map("n",  "<C-.>",      function() require("utils.ai").toggle() end,            
 map("n",  "<leader>aa", function() require("utils.ai").toggle() end,                         "Toggle OpenCode Split")
 map("nx", "<leader>ap", function() require("utils.ai").prompt() end,                         "Select Prompt → OpenCode")
 map("n",  "<leader>af", function() require("utils.ai").send_file() end,                      "Send File → OpenCode")
-map("nx", "<leader>at", function() require("utils.git_review").send_location_to_ai() end,    "Send Location (@file :L..)")
-map("nx", "<leader>ac", function() require("utils.git_review").add_note() end,               "Add Inline Review Draft Note")
-map("n",  "<leader>aN", function() require("utils.git_review").manage_notes() end,           "Manage Pending Review Notes")
-map("n",  "<leader>aS", function() require("utils.git_review").flush_notes() end,            "Flush Review Notes → OpenCode")
-map("n",  "<leader>aq", function() require("utils.ai").send_qf(false) end,                   "Send Current QF Item → OpenCode")
+map("nx", "<leader>at", function() require("utils.ai").send_location() end,                  "Send Location (@file :L..) → OpenCode")
+map("n",  "<leader>aq", function() require("utils.ai").send_qf(false) end,                    "Send Current QF Item → OpenCode")
 map("n",  "<leader>aQ", function() require("utils.ai").send_qf(true) end,                    "Send All QF Items → OpenCode")
 
 -- ----------------------------------------------------------------------------
